@@ -173,12 +173,13 @@ export function getMergedIndividualModels<T extends {
 ): T[] {
   if (!Array.isArray(quotas)) return [];
 
-  const summaryNames = new Set(["Claude (5h)", "Claude (Weekly)", "Gemini (5h)", "Gemini (Weekly)", "AI Credits"]);
+  const summaryNames = new Set(["Gemini (5h)", "Gemini (Weekly)", "AI Credits", "Claude (5h)", "Claude (Weekly)"]);
   const map = new Map<string, T>();
 
   for (const q of quotas) {
     if (!q || typeof q.model_name !== "string") continue;
     if (summaryNames.has(q.model_name)) continue;
+    if (q.model_name.toLowerCase().includes("claude")) continue;
 
     const baseName = normalizeModelName(q.model_name);
     if (!baseName) continue;

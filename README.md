@@ -38,7 +38,7 @@
 - **可选自动重启**：切换凭据后可一键自动唤醒或重启 Antigravity IDE 客户端。
 
 ### 2. 📊 实时模型额度追踪 (Live Quota & Usage Tracking)
-- **多模型额度可视**：实时展示 Claude 3.7 Sonnet、Claude 3.5 Sonnet、Gemini 2.5 Pro、Gemini 2.5 Flash 等模型的当前可用配额百分比与 Reset 重置倒计时。
+- **多模型额度可视**：实时展示 Gemini 2.5 Pro、Gemini 2.5 Flash 等主流模型的当前可用配额百分比与 Reset 重置倒计时。
 - **订阅方案自动识别**：智能识别 Google Cloud Code 账号的订阅等级（`FREE` / `PRO` / `ULTRA`）及关联项目 ID。
 - **动态健康色彩反馈**：采用直观的进度条色彩（>50% 翡翠绿、20%~50% 琥珀黄、<20% 警示红），一目了然。
 

@@ -216,7 +216,6 @@ pub async fn fetch_local_ls_quota() -> Option<LocalQuotaResult> {
                                 if let Some(groups) = r.groups {
                                     for group in groups {
                                         let g_name = group.display_name.unwrap_or_default().to_lowercase();
-                                        let is_claude = g_name.contains("claude") || g_name.contains("3p") || g_name.contains("gpt");
                                         let is_gemini = g_name.contains("gemini") || g_name.contains("flash");
 
                                         if let Some(buckets) = group.buckets {
@@ -233,12 +232,6 @@ pub async fn fetch_local_ls_quota() -> Option<LocalQuotaResult> {
                                                         summary_items.push(("Gemini (5h)".to_string(), rem, reset_at));
                                                     } else if window == "weekly" || bid == "gemini-weekly" {
                                                         summary_items.push(("Gemini (Weekly)".to_string(), rem, reset_at));
-                                                    }
-                                                } else if is_claude {
-                                                    if window == "5h" || bid == "3p-5h" {
-                                                        summary_items.push(("Claude (5h)".to_string(), rem, reset_at));
-                                                    } else if window == "weekly" || bid == "3p-weekly" {
-                                                        summary_items.push(("Claude (Weekly)".to_string(), rem, reset_at));
                                                     }
                                                 }
                                             }
@@ -270,6 +263,9 @@ pub async fn fetch_local_ls_quota() -> Option<LocalQuotaResult> {
                                                     if let Some(configs) = cascade.client_model_configs {
                                                         for cfg in configs {
                                                             if let Some(label) = cfg.label {
+                                                                if label.to_lowercase().contains("claude") {
+                                                                    continue;
+                                                                }
                                                                 let rem = cfg.quota_info.as_ref().and_then(|q| q.remaining_fraction);
                                                                 let reset_at = cfg.quota_info.as_ref().and_then(|q| {
                                                                     q.reset_time.as_ref().and_then(|t| {
@@ -328,17 +324,6 @@ mod tests {
                                 "window": "5h"
                             }
                         ]
-                    },
-                    {
-                        "displayName": "Claude & Other Models",
-                        "buckets": [
-                            {
-                                "bucketId": "3p-weekly",
-                                "remainingFraction": 0.85,
-                                "resetTime": "2026-10-24T12:00:00Z",
-                                "window": "weekly"
-                            }
-                        ]
                     }
                 ]
             }
@@ -346,7 +331,7 @@ mod tests {
 
         let envelope: LsQuotaSummaryEnvelope = serde_json::from_str(json_str).expect("Failed to parse");
         let groups = envelope.response.unwrap().groups.unwrap();
-        assert_eq!(groups.len(), 2);
+        assert_eq!(groups.len(), 1);
         assert_eq!(groups[0].display_name.as_deref(), Some("Gemini"));
         assert_eq!(groups[0].buckets.as_ref().unwrap().len(), 2);
     }

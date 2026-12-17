@@ -49,10 +49,6 @@ export const QuotaDetailModal: React.FC = () => {
   if (!selectedAccountForDetail || !account) return null;
 
   // Summary buckets with comprehensive null-safety
-  const claude5h = quotaList.find(q => q?.model_name === "Claude (5h)") || 
-    quotaList.find(q => typeof q?.model_name === "string" && q.model_name.toLowerCase().includes("claude"));
-  const claudeWeekly = quotaList.find(q => q?.model_name === "Claude (Weekly)");
-
   const gemini5h = quotaList.find(q => q?.model_name === "Gemini (5h)") || 
     quotaList.find(q => typeof q?.model_name === "string" && q.model_name.toLowerCase().includes("gemini"));
   const geminiWeekly = quotaList.find(q => q?.model_name === "Gemini (Weekly)");
@@ -316,7 +312,7 @@ export const QuotaDetailModal: React.FC = () => {
                 )}
               </div>
             ) : (
-              /* 核心额度看板 (Gemini & Claude 对称和谐) */
+              /* 核心额度看板 (Gemini 5h & 周限额) */
               <div className="space-y-3">
                 {/* Gemini 卡片 */}
                 <div className="p-3.5 rounded-2xl bg-slate-50/70 dark:bg-[#181b20] border border-slate-200/80 dark:border-[#282c37] space-y-2.5">
@@ -330,21 +326,6 @@ export const QuotaDetailModal: React.FC = () => {
                     {renderModalQuotaItem("周限额", geminiWeekly)}
                   </div>
                 </div>
-
-                {/* Claude 卡片 */}
-                <div className="p-3.5 rounded-2xl bg-slate-50/70 dark:bg-[#181b20] border border-slate-200/80 dark:border-[#282c37] space-y-2.5">
-                  <div className="flex items-center space-x-1.5">
-                    <span className="w-2 h-2 rounded-full bg-amber-500 shadow-2xs" />
-                    <span className="text-xs font-bold text-slate-900 dark:text-slate-100">Claude 模型组</span>
-                  </div>
-
-                  <div className="grid grid-cols-2 gap-2.5 pt-0.5">
-                    {renderModalQuotaItem("5h 限额", claude5h)}
-                    {renderModalQuotaItem("周限额", claudeWeekly)}
-                  </div>
-                </div>
-
-
 
                 {/* 可用 AI 积分说明卡 */}
                 <div className="p-3 rounded-xl bg-slate-50 dark:bg-[#20242b] border border-slate-200 dark:border-[#2c323f] flex items-center justify-between text-xs">

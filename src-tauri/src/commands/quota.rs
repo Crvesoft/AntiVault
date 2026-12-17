@@ -252,7 +252,6 @@ pub async fn fetch_user_quota_summary(
                     if let Some(groups) = data.groups {
                         for group in groups {
                             let g_name = group.display_name.unwrap_or_default();
-                            let is_claude = g_name.to_lowercase().contains("claude") || g_name.to_lowercase().contains("3p");
                             let is_gemini = g_name.to_lowercase().contains("gemini");
 
                             if let Some(buckets) = group.buckets {
@@ -264,13 +263,7 @@ pub async fn fetch_user_quota_summary(
                                     });
                                     let rem = b.remaining_fraction;
 
-                                    if is_claude {
-                                        if window == "5h" || bid == "3p-5h" {
-                                            summary_records.push(("Claude (5h)".to_string(), rem, reset_at));
-                                        } else if window == "weekly" || bid == "3p-weekly" {
-                                            summary_records.push(("Claude (Weekly)".to_string(), rem, reset_at));
-                                        }
-                                    } else if is_gemini {
+                                    if is_gemini {
                                         if window == "5h" || bid == "gemini-5h" {
                                             summary_records.push(("Gemini (5h)".to_string(), rem, reset_at));
                                         } else if window == "weekly" || bid == "gemini-weekly" {
@@ -370,7 +363,7 @@ pub async fn refresh_quota(
         if let Some(local_res) = crate::utils::antigravity_ls::fetch_local_ls_quota().await {
             let now = Utc::now().timestamp();
 
-            // Store summary items (Gemini / Claude 5h & Weekly)
+            // Store summary items (Gemini 5h & Weekly)
             for (bucket_name, remaining, reset_at) in &local_res.summary_items {
                 let clean_name = bucket_name.replace([' ', '(', ')'], "_");
                 let quota_rec = QuotaRecord {
@@ -390,6 +383,9 @@ pub async fn refresh_quota(
             // Normalize and store model quotas
             let mut merged_models: std::collections::HashMap<String, (Option<f64>, Option<i64>)> = std::collections::HashMap::new();
             for (model_name, remaining, reset_at) in &local_res.model_items {
+                if model_name.to_lowercase().contains("claude") {
+                    continue;
+                }
                 let clean_name = model_name
                     .replace(" (High)", "")
                     .replace(" (Medium)", "")
@@ -525,13 +521,15 @@ pub async fn refresh_quota(
     let mut warning: Option<String> = None;
     match fetch_account_quotas(&access_token, project_id.as_deref()).await {
         Ok(quotas) => {
-            let mut claude_fallback: Option<(Option<f64>, Option<i64>)> = None;
             let mut gemini_fallback: Option<(Option<f64>, Option<i64>)> = None;
 
             // Normalize model names by stripping difficulty tags (High, Medium, Low) and merge
             let mut merged_models: std::collections::HashMap<String, (Option<f64>, Option<i64>)> = std::collections::HashMap::new();
 
             for (model_name, remaining, reset_at) in &quotas {
+                if model_name.to_lowercase().contains("claude") {
+                    continue;
+                }
                 let clean_name = model_name
                     .replace(" (High)", "")
                     .replace(" (Medium)", "")
@@ -560,9 +558,6 @@ pub async fn refresh_quota(
                     .or_insert((*remaining, *reset_at));
 
                 let m_lower = model_name.to_lowercase();
-                if claude_fallback.is_none() && m_lower.contains("claude") {
-                    claude_fallback = Some((*remaining, *reset_at));
-                }
                 if gemini_fallback.is_none() && m_lower.contains("gemini") {
                     gemini_fallback = Some((*remaining, *reset_at));
                 }
@@ -586,19 +581,6 @@ pub async fn refresh_quota(
 
             // Fallback 5h summary if summary endpoint didn't succeed
             if !has_summary {
-                if let Some((rem, r_at)) = claude_fallback {
-                    let _ = db.upsert_quota(&QuotaRecord {
-                        id: format!("{}_Claude__5h_", account_id),
-                        account_id: account_id.clone(),
-                        model_name: "Claude (5h)".to_string(),
-                        remaining_percent: rem.map(|r| (r * 100.0).round()),
-                        remaining_value: None,
-                        limit_value: None,
-                        reset_at: r_at,
-                        status: "active".to_string(),
-                        updated_at: now,
-                    });
-                }
                 if let Some((rem, r_at)) = gemini_fallback {
                     let _ = db.upsert_quota(&QuotaRecord {
                         id: format!("{}_Gemini__5h_", account_id),

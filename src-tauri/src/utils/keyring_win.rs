@@ -20,6 +20,8 @@ struct KeyringPayload {
     auth_method: String,
     #[serde(skip_serializing_if = "Option::is_none")]
     id_token: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    id_token_email: Option<String>,
 }
 
 #[repr(C)]
@@ -48,16 +50,48 @@ struct CREDENTIALW {
 extern "system" {
     fn CredWriteW(credential: *const CREDENTIALW, flags: u32) -> i32;
     fn CredReadW(target_name: *const u16, cred_type: u32, flags: u32, credential: *mut *mut CREDENTIALW) -> i32;
+    fn CredDeleteW(target_name: *const u16, cred_type: u32, flags: u32) -> i32;
     fn CredFree(buffer: *mut std::ffi::c_void);
 }
 
+const CRED_TYPE_GENERIC: u32 = 1;
+const ERROR_NOT_FOUND: i32 = 1168;
+
+/// Deletes a generic credential target from Windows Credential Manager.
+/// Succeeds silently if the credential does not exist.
+pub fn delete_generic_credential(target: &str) -> Result<(), AppError> {
+    let target_wide: Vec<u16> = OsStr::new(target).encode_wide().chain(std::iter::once(0)).collect();
+    unsafe {
+        let res = CredDeleteW(target_wide.as_ptr(), CRED_TYPE_GENERIC, 0);
+        if res == 0 {
+            let err = std::io::Error::last_os_error();
+            if err.raw_os_error() == Some(ERROR_NOT_FOUND) {
+                return Ok(());
+            }
+            return Err(AppError::SecureStorageError(format!(
+                "CredDeleteW failed for {}: {}",
+                target, err
+            )));
+        }
+    }
+    Ok(())
+}
+
+/// Removes the stale unified-auth credential (`gemini:antigravity-unified`) so
+/// Antigravity 2.41+ slotted token storage loads the legacy consumer slot
+/// (`gemini:antigravity`) without conflict.
+pub fn delete_antigravity_unified_credential() -> Result<(), AppError> {
+    delete_generic_credential("gemini:antigravity-unified")
+}
+
 /// Writes credentials to Windows Credential Manager under `gemini:antigravity`
-/// exactly in the format required by Antigravity 2.0 and `agy` CLI
+/// in the format required by Antigravity 2.x and `agy` CLI
 pub fn write_antigravity_20_credential(
     access_token: &str,
     refresh_token: &str,
     expiry_timestamp: i64,
     id_token: Option<&str>,
+    email: Option<&str>,
 ) -> Result<(), AppError> {
     let expiry_datetime = chrono::DateTime::from_timestamp(expiry_timestamp, 0)
         .unwrap_or_else(Utc::now);
@@ -72,6 +106,7 @@ pub fn write_antigravity_20_credential(
         },
         auth_method: "consumer".to_string(),
         id_token: id_token.map(|s| s.to_string()),
+        id_token_email: email.filter(|e| !e.is_empty()).map(|s| s.to_string()),
     };
 
     let payload_json = serde_json::to_string(&payload)

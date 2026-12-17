@@ -76,27 +76,80 @@ pub fn locate_antigravity_db() -> Option<PathBuf> {
     None
 }
 
+fn refresh_processes_with_details(system: &mut System) {
+    system.refresh_processes_specifics(
+        sysinfo::ProcessesToUpdate::All,
+        true,
+        sysinfo::ProcessRefreshKind::nothing()
+            .with_exe(sysinfo::UpdateKind::Always)
+            .with_cmd(sysinfo::UpdateKind::Always),
+    );
+}
+
+fn is_antigravity_process_fields(name_lower: &str, exe_lower: &str, cmd_lower: &str) -> bool {
+    if name_lower.contains("antivault") || exe_lower.contains("antivault") {
+        return false;
+    }
+
+    if name_lower.contains("antigravity") || name_lower == "agy" || name_lower == "agy.exe" {
+        return true;
+    }
+
+    if name_lower.contains("language_server") {
+        if exe_lower.contains("antigravity")
+            || cmd_lower.contains("--app_data_dir antigravity")
+            || cmd_lower.contains("--app_data_dir=antigravity")
+            || cmd_lower.contains("--override_ide_name antigravity")
+            || cmd_lower.contains("--override_ide_name=antigravity")
+        {
+            return true;
+        }
+    }
+
+    false
+}
+
+fn is_antigravity_process(process: &sysinfo::Process) -> bool {
+    let name_lower = process.name().to_string_lossy().to_lowercase();
+    let exe_lower = process
+        .exe()
+        .map(|p| p.to_string_lossy().to_lowercase())
+        .unwrap_or_default();
+    let cmd_lower = process
+        .cmd()
+        .iter()
+        .map(|a| a.to_string_lossy().to_lowercase())
+        .collect::<Vec<String>>()
+        .join(" ");
+
+    is_antigravity_process_fields(&name_lower, &exe_lower, &cmd_lower)
+}
+
 pub fn check_running_processes() -> (bool, Vec<u32>, Option<String>) {
     let mut system = System::new();
-    system.refresh_processes(sysinfo::ProcessesToUpdate::All, true);
+    refresh_processes_with_details(&mut system);
 
     let mut pids = Vec::new();
     let mut exe_path = None;
 
     for (pid, process) in system.processes() {
         let name = process.name().to_string_lossy().to_lowercase();
-        if (name.contains("antigravity") || name == "agy" || name == "agy.exe") && !name.contains("antivault") {
-            // Filter helper / renderer / crashpad if needed, but for is_running we track main PID
-            let args = process.cmd()
-                .iter()
-                .map(|a| a.to_string_lossy().to_lowercase())
-                .collect::<Vec<String>>()
-                .join(" ");
+        let exe_lower = process
+            .exe()
+            .map(|p| p.to_string_lossy().to_lowercase())
+            .unwrap_or_default();
+        let args = process.cmd()
+            .iter()
+            .map(|a| a.to_string_lossy().to_lowercase())
+            .collect::<Vec<String>>()
+            .join(" ");
 
+        if is_antigravity_process_fields(&name, &exe_lower, &args) {
             let is_helper = args.contains("--type=")
                 || name.contains("crashpad")
                 || name.contains("helper")
-                || name.contains("plugin");
+                || name.contains("plugin")
+                || name.contains("language_server");
 
             let pid_u32 = pid.as_u32();
             pids.push(pid_u32);
@@ -209,14 +262,13 @@ pub async fn close_antigravity_process() -> Result<bool, AppError> {
     }
 
     let mut system = System::new();
-    system.refresh_processes(sysinfo::ProcessesToUpdate::All, true);
+    refresh_processes_with_details(&mut system);
 
     let mut pids_to_kill: std::collections::HashSet<u32> = std::collections::HashSet::new();
 
-    // 1. Collect all processes matching antigravity or agy (excluding antivault)
+    // 1. Collect all processes matching Antigravity, agy, or Antigravity's language_server (excluding antivault)
     for (pid, process) in system.processes() {
-        let name = process.name().to_string_lossy().to_lowercase();
-        if (name.contains("antigravity") || name == "agy" || name == "agy.exe") && !name.contains("antivault") {
+        if is_antigravity_process(process) {
             pids_to_kill.insert(pid.as_u32());
         }
     }
@@ -322,6 +374,40 @@ fn backup_state_db(db_path: &Path) -> Result<PathBuf, AppError> {
     Ok(backup_path)
 }
 
+/// Removes Antigravity 2.41+ unified-session marker files inside `~/.gemini/`
+/// (`antigravity-unified-session`, `antigravity-ide-unified-session`).
+///
+/// Antigravity's `slottedTokenStorage` checks for `~/.gemini/antigravity-unified-session`
+/// to decide whether to read `gemini:antigravity-unified` or the consumer slot
+/// `gemini:antigravity`. If the marker file remains on disk, Antigravity ignores
+/// `gemini:antigravity` and keeps loading the previous unified account.
+fn clear_unified_session_markers_in_dir(gemini_dir: &Path) -> Result<(), AppError> {
+    for marker in &["antigravity-unified-session", "antigravity-ide-unified-session"] {
+        let path = gemini_dir.join(marker);
+        match fs::remove_file(&path) {
+            Ok(()) => {
+                tracing::info!("Removed unified session marker: {}", path.display());
+            }
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
+            Err(e) => {
+                return Err(AppError::SwitchFailed(format!(
+                    "Failed to remove unified session marker {}: {}",
+                    path.display(),
+                    e
+                )));
+            }
+        }
+    }
+    Ok(())
+}
+
+fn clear_unified_session_markers() -> Result<(), AppError> {
+    if let Some(home) = dirs::home_dir() {
+        clear_unified_session_markers_in_dir(&home.join(".gemini"))?;
+    }
+    Ok(())
+}
+
 #[tauri::command]
 pub async fn switch_account(
     account_id: String,
@@ -362,15 +448,20 @@ pub async fn switch_account(
         tokio::time::sleep(std::time::Duration::from_millis(300)).await;
     }
 
-    // 4. Update Antigravity 2.0 Credential in Windows Credential Manager (gemini:antigravity)
+    // 4. Clear Antigravity 2.41+ unified session slot & update consumer credential (gemini:antigravity)
+    clear_unified_session_markers()?;
+
     #[cfg(target_os = "windows")]
     let v2_updated = {
+        crate::utils::keyring_win::delete_antigravity_unified_credential()?;
         crate::utils::keyring_win::write_antigravity_20_credential(
             &access_token,
             &refresh_token,
             expiry,
             id_token.as_deref(),
-        ).is_ok()
+            Some(&email),
+        )?;
+        true
     };
     #[cfg(not(target_os = "windows"))]
     let v2_updated = false;
@@ -600,6 +691,54 @@ mod tests {
             let res = crate::commands::account::scan_antigravity_db(&path);
             println!("scan_antigravity_db result: {:?}", res);
         }
+    }
+
+    #[test]
+    fn test_is_antigravity_process_fields() {
+        assert!(is_antigravity_process_fields(
+            "antigravity.exe",
+            r"c:\users\u\appdata\local\programs\antigravity\antigravity.exe",
+            ""
+        ));
+        assert!(is_antigravity_process_fields(
+            "language_server.exe",
+            r"c:\users\u\appdata\local\programs\antigravity\resources\bin\language_server.exe",
+            "--standalone --app_data_dir antigravity"
+        ));
+        assert!(is_antigravity_process_fields(
+            "language_server.exe",
+            r"c:\other\language_server.exe",
+            "--override_ide_name antigravity"
+        ));
+        assert!(!is_antigravity_process_fields(
+            "antivault.exe",
+            r"e:\codex\antivault\antivault.exe",
+            ""
+        ));
+        assert!(!is_antigravity_process_fields(
+            "language_server.exe",
+            r"c:\other\rust-analyzer\language_server.exe",
+            "--stdio"
+        ));
+    }
+
+    #[test]
+    fn test_clear_unified_session_markers_in_dir() {
+        let tmp = std::env::temp_dir().join(format!("antivault_test_{}", uuid::Uuid::new_v4()));
+        fs::create_dir_all(&tmp).unwrap();
+
+        let marker = tmp.join("antigravity-unified-session");
+        fs::write(&marker, b"").unwrap();
+        assert!(marker.exists());
+
+        // Removing existing marker succeeds
+        clear_unified_session_markers_in_dir(&tmp).unwrap();
+        assert!(!marker.exists());
+
+        // Calling again when already absent also succeeds
+        clear_unified_session_markers_in_dir(&tmp).unwrap();
+
+        let _ = fs::remove_dir_all(&tmp);
     }
 
     #[test]

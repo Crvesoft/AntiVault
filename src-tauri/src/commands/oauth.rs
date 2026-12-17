@@ -419,7 +419,7 @@ pub async fn start_google_login(
         "https://accounts.google.com/o/oauth2/v2/auth?\
         client_id={}&\
         response_type=code&\
-        scope=openid%20email%20profile%20https://www.googleapis.com/auth/cloud-platform%20https://www.googleapis.com/auth/cclog%20https://www.googleapis.com/auth/experimentsandconfigs&\
+        scope=openid%20email%20profile%20https://www.googleapis.com/auth/aicode%20https://www.googleapis.com/auth/cloud-platform%20https://www.googleapis.com/auth/cclog%20https://www.googleapis.com/auth/experimentsandconfigs&\
         redirect_uri={}&\
         code_challenge={}&\
         code_challenge_method=S256&\

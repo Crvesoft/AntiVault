@@ -31,7 +31,6 @@ export const AccountCard: React.FC<AccountCardProps> = ({ account }) => {
     switchingAccountId, 
     fetchQuota, 
     switchAccount,
-    antigravityStatus,
     openAccountDetail,
     setDeleteTargetAccount,
     reorderAccounts,
@@ -48,10 +47,6 @@ export const AccountCard: React.FC<AccountCardProps> = ({ account }) => {
   const isSwitching = switchingAccountId === account?.id;
 
   // Extract core 5h & Weekly buckets with full null-safety
-  const claude5h = accountQuotas.find(q => q?.model_name === "Claude (5h)") || 
-    accountQuotas.find(q => typeof q?.model_name === "string" && q.model_name.toLowerCase().includes("claude"));
-  const claudeWeekly = accountQuotas.find(q => q?.model_name === "Claude (Weekly)");
-
   const gemini5h = accountQuotas.find(q => q?.model_name === "Gemini (5h)") || 
     accountQuotas.find(q => typeof q?.model_name === "string" && q.model_name.toLowerCase().includes("gemini"));
   const geminiWeekly = accountQuotas.find(q => q?.model_name === "Gemini (Weekly)");
@@ -88,7 +83,7 @@ export const AccountCard: React.FC<AccountCardProps> = ({ account }) => {
 
   const handleSwitchClick = () => {
     if (account.is_current || isSwitching) return;
-    switchAccount(account.id, antigravityStatus?.is_running ?? false);
+    switchAccount(account.id, true);
   };
 
   const handleDeleteClick = (e: React.MouseEvent) => {
@@ -327,30 +322,19 @@ export const AccountCard: React.FC<AccountCardProps> = ({ account }) => {
         )}
       </div>
 
-      {/* 核心额度看板：Gemini 与 Claude 对称和谐展示 */}
+      {/* 核心额度看板：Gemini 配额展示 */}
       <div className="mt-3 p-3 rounded-2xl bg-slate-50/70 dark:bg-[#181b20] border border-slate-200/70 dark:border-[#282c37]">
+        <div className="flex items-center space-x-1.5 pb-1.5">
+          <span className="w-2 h-2 rounded-full bg-blue-500 shadow-2xs" />
+          <span className="font-bold text-xs text-slate-800 dark:text-slate-200">Gemini 配额</span>
+        </div>
         <div className="grid grid-cols-2 gap-3 divide-x divide-slate-200/70 dark:divide-[#282c37]">
-          
-          {/* Gemini 列 */}
           <div className="space-y-1.5 pr-1.5">
-            <div className="flex items-center space-x-1.5 pb-0.5">
-              <span className="w-2 h-2 rounded-full bg-blue-500 shadow-2xs" />
-              <span className="font-bold text-xs text-slate-800 dark:text-slate-200">Gemini</span>
-            </div>
-            {renderQuotaItem("5h", gemini5h)}
-            {renderQuotaItem("Weekly", geminiWeekly)}
+            {renderQuotaItem("5h 限额", gemini5h)}
           </div>
-
-          {/* Claude 列 */}
           <div className="space-y-1.5 pl-3">
-            <div className="flex items-center space-x-1.5 pb-0.5">
-              <span className="w-2 h-2 rounded-full bg-amber-500 shadow-2xs" />
-              <span className="font-bold text-xs text-slate-800 dark:text-slate-200">Claude</span>
-            </div>
-            {renderQuotaItem("5h", claude5h)}
-            {renderQuotaItem("Weekly", claudeWeekly)}
+            {renderQuotaItem("周限额", geminiWeekly)}
           </div>
-
         </div>
 
         {/* 可用 AI 积分 */}

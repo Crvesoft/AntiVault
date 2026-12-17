@@ -56,8 +56,6 @@ pub struct TrayAccountInfo {
     pub is_current: bool,
     pub g_5h: Option<f64>,
     pub g_weekly: Option<f64>,
-    pub c_5h: Option<f64>,
-    pub c_weekly: Option<f64>,
 }
 
 fn format_account_label(acc: &TrayAccountInfo) -> String {
@@ -68,8 +66,8 @@ fn format_account_label(acc: &TrayAccountInfo) -> String {
         .filter(|s| !s.is_empty())
         .unwrap_or_else(|| acc.email.split('@').next().unwrap_or(&acc.email));
 
-    let h5 = acc.g_5h.or(acc.c_5h);
-    let weekly = acc.g_weekly.or(acc.c_weekly);
+    let h5 = acc.g_5h;
+    let weekly = acc.g_weekly;
 
     match (h5, weekly) {
         (Some(h), Some(w)) => format!("{:.0}% ({:.0}%)  {}", h, w, name),
@@ -91,9 +89,7 @@ pub fn create_tray_menu(app: &AppHandle) -> Result<Menu<tauri::Wry>, Box<dyn std
                 a.display_name, 
                 a.is_current,
                 MAX(CASE WHEN q.model_name = 'Gemini (5h)' THEN q.remaining_percent END),
-                MAX(CASE WHEN q.model_name = 'Gemini (Weekly)' THEN q.remaining_percent END),
-                MAX(CASE WHEN q.model_name = 'Claude (5h)' THEN q.remaining_percent END),
-                MAX(CASE WHEN q.model_name = 'Claude (Weekly)' THEN q.remaining_percent END)
+                MAX(CASE WHEN q.model_name = 'Gemini (Weekly)' THEN q.remaining_percent END)
             FROM accounts a
             LEFT JOIN quotas q ON a.id = q.account_id
             GROUP BY a.id
@@ -107,8 +103,6 @@ pub fn create_tray_menu(app: &AppHandle) -> Result<Menu<tauri::Wry>, Box<dyn std
                 is_current: row.get::<_, i32>(3)? != 0,
                 g_5h: row.get(4)?,
                 g_weekly: row.get(5)?,
-                c_5h: row.get(6)?,
-                c_weekly: row.get(7)?,
             })
         })?;
         let mut list = Vec::new();
@@ -187,9 +181,7 @@ pub fn update_tray_menu(app: &AppHandle) {
                         a.display_name, 
                         a.is_current,
                         MAX(CASE WHEN q.model_name = 'Gemini (5h)' THEN q.remaining_percent END),
-                        MAX(CASE WHEN q.model_name = 'Gemini (Weekly)' THEN q.remaining_percent END),
-                        MAX(CASE WHEN q.model_name = 'Claude (5h)' THEN q.remaining_percent END),
-                        MAX(CASE WHEN q.model_name = 'Claude (Weekly)' THEN q.remaining_percent END)
+                        MAX(CASE WHEN q.model_name = 'Gemini (Weekly)' THEN q.remaining_percent END)
                     FROM accounts a
                     LEFT JOIN quotas q ON a.id = q.account_id
                     WHERE a.is_current = 1
@@ -205,8 +197,6 @@ pub fn update_tray_menu(app: &AppHandle) {
                             is_current: true,
                             g_5h: row.get(4)?,
                             g_weekly: row.get(5)?,
-                            c_5h: row.get(6)?,
-                            c_weekly: row.get(7)?,
                         })
                     });
                     let tooltip = match current_acc {

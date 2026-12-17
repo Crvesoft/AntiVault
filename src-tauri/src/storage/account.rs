@@ -75,6 +75,9 @@ impl Database {
         // Add sort_order column to existing accounts table if it was created without it
         let _ = conn.execute("ALTER TABLE accounts ADD COLUMN sort_order INTEGER NOT NULL DEFAULT 0", []);
 
+        // Clean up legacy Claude quotas from database
+        let _ = conn.execute("DELETE FROM quotas WHERE LOWER(model_name) LIKE '%claude%' OR LOWER(id) LIKE '%claude%'", []);
+
         Ok(())
     }
 
